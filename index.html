@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Inky Vibes Viewer</title>
+  <style>
+    :root{
+      --bg:#0b0d12;
+      --panel:rgba(0,0,0,.55);
+      --panel2:rgba(0,0,0,.35);
+      --text:#e6eaf2;
+      --line:rgba(255,255,255,.14);
+      --accent:#7c3aed;
+      --radius:14px;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%; margin:0; background:#000; color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;}
+    body{min-height:100dvh;}
+
+    /* FULLSCREEN VIEWER */
+    .app{
+      height:100dvh;
+      display:grid;
+      grid-template-rows: auto 1fr auto;
+      gap:0;
+      background:#000;
+    }
+
+    /* TOP BAR like Safari viewer */
+    .topbar{
+      height:56px;
+      padding:0 12px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      background:linear-gradient(to bottom, rgba(0,0,0,.85), rgba(0,0,0,.20));
+    }
+    .count{
+      font-size:16px;
+      opacity:.95;
+      letter-spacing:.2px;
+    }
+    .top-actions{
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .icon{
+      width:38px;height:38px;
+      border:1px solid transparent;
+      background:transparent;
+      color:var(--text);
+      border-radius:12px;
+      display:grid;place-items:center;
+      cursor:pointer;
+      -webkit-tap-highlight-color:transparent;
+    }
+    .icon:active{transform:scale(.98)}
+    .icon svg{width:22px;height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round;}
+
+    /* MAIN */
+    .stage{
+      position:relative;
+      overflow:hidden;
+      background:#000;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:10px 12px;
+    }
+    .img-wrap{
+      width:100%;
+      height:100%;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    /* contain = iPhone viewer gibi (boşluk olabilir) */
+    .main-img{
+      max-width:100%;
+      max-height:100%;
+      object-fit:contain;
+      display:block;
+      border-radius:0;
+      user-select:none;
+      -webkit-user-select:none;
+    }
+
+    /* LEFT/RIGHT overlay buttons */
+    .navBtn{
+      position:absolute;
+      top:50%;
+      transform:translateY(-50%);
+      width:52px;height:52px;
+      border-radius:12px;
+      background:rgba(80,80,80,.55);
+      border:1px solid rgba(255,255,255,.08);
+      display:grid;place-items:center;
+      cursor:pointer;
+    }
+    .navBtn:active{transform:translateY(-50%) scale(.98)}
+    .navBtn.left{left:14px}
+    .navBtn.right{right:14px}
+    .navBtn svg{width:24px;height:24px; fill:none; stroke:#fff; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; opacity:.95;}
+
+    /* FILENAME overlay (ortada altta) */
+    .filename{
+      position:absolute;
+      left:50%;
+      transform:translateX(-50%);
+      bottom:98px;
+      max-width:min(92vw, 560px);
+      padding:10px 12px;
+      border-radius:12px;
+      background:rgba(0,0,0,.45);
+      border:1px solid rgba(255,255,255,.10);
+      font-size:14px;
+      text-align:center;
+      word-break:break-all;
+      opacity:.92;
+      pointer-events:none;
+    }
+
+    /* THUMBS BAR */
+    .thumbbar{
+      height:92px;
+      padding:10px 10px 14px;
+      background:linear-gradient(to top, rgba(0,0,0,.92), rgba(0,0,0,.20));
+      display:flex;
+      align-items:flex-end;
+      gap:10px;
+      overflow-x:auto;
+      overflow-y:hidden;
+      -webkit-overflow-scrolling:touch;
+    }
+    .thumb{
+      width:86px;
+      height:58px;
+      border-radius:12px;
+      overflow:hidden;
+      border:2px solid transparent;
+      background:rgba(255,255,255,.06);
+      flex:0 0 auto;
+      padding:0;
+      cursor:pointer;
+    }
+    .thumb img{width:100%;height:100%;object-fit:cover;display:block;}
+    .thumb.is-active{
+      border-color:var(--accent);
+      box-shadow:0 0 0 4px rgba(124,58,237,.20);
+    }
+
+    /* GRID modal (like bottom-right grid icon) */
+    .gridModal{
+      position:fixed; inset:0;
+      background:rgba(0,0,0,.88);
+      display:none;
+      z-index:50;
+    }
+    .gridModal.is-on{display:block;}
+    .gridTop{
+      height:56px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      padding:0 12px;
+      background:linear-gradient(to bottom, rgba(0,0,0,.85), rgba(0,0,0,.25));
+    }
+    .gridTitle{font-size:16px;opacity:.95}
+    .grid{
+      padding:12px;
+      display:grid;
+      grid-template-columns:repeat(3, 1fr);
+      gap:10px;
+    }
+    .gridItem{
+      aspect-ratio: 1 / 1;
+      border-radius:14px;
+      overflow:hidden;
+      border:1px solid rgba(255,255,255,.10);
+      background:rgba(255,255,255,.06);
+      cursor:pointer;
+    }
+    .gridItem img{width:100%;height:100%;object-fit:cover;display:block;}
+
+    @media (min-width:900px){
+      .thumbbar{justify-content:center;}
+      .grid{grid-template-columns:repeat(5, 1fr);}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <!-- TOP BAR -->
+    <div class="topbar">
+      <div class="count" id="count">1/1</div>
+      <div class="top-actions">
+        <!-- Play -->
+        <button class="icon" id="playBtn" title="Play">
+          <svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg>
+        </button>
+        <!-- Download -->
+        <a class="icon" id="dlBtn" title="Download" href="#" download>
+          <svg viewBox="0 0 24 24"><path d="M12 3v10"/><path d="M8 11l4 4 4-4"/><path d="M4 21h16"/></svg>
+        </a>
+        <!-- Grid -->
+        <button class="icon" id="gridBtn" title="Grid">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 4h7v7H4z"/><path d="M13 4h7v7h-7z"/><path d="M4 13h7v7H4z"/><path d="M13 13h7v7h-7z"/>
+          </svg>
+        </button>
+        <!-- Close (home link) -->
+        <a class="icon" id="closeBtn" title="Close" href="../index.html">
+          <svg viewBox="0 0 24 24"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+        </a>
+      </div>
+    </div>
+
+    <!-- MAIN -->
+    <div class="stage" id="stage">
+      <button class="navBtn left" id="prevBtn" aria-label="Prev">
+        <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <button class="navBtn right" id="nextBtn" aria-label="Next">
+        <svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+
+      <div class="img-wrap">
+        <img class="main-img" id="mainImg" alt="">
+      </div>
+
+      <div class="filename" id="filename">file.jpg</div>
+    </div>
+
+    <!-- THUMBS -->
+    <div class="thumbbar" id="thumbbar" aria-label="Thumbnails"></div>
+  </div>
+
+  <!-- GRID MODAL -->
+  <div class="gridModal" id="gridModal" aria-hidden="true">
+    <div class="gridTop">
+      <div class="gridTitle">All photos</div>
+      <button class="icon" id="gridClose" title="Close grid">
+        <svg viewBox="0 0 24 24"><path d="M18 6L6 18"/><path d="M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <script>
+    // ✅ 14 foto: 01.jpg ... 14.jpg (aynı klasör)
+    const IMAGES = Array.from({length:14}, (_,i)=>{
+      const n = String(i+1).padStart(2,'0');
+      return { src:`${n}.jpg`, caption:`Tattoo ${i+1}` };
+    });
+
+    // Dosya adı yazısını istemiyorsan: true yap
+    const HIDE_FILENAME = false;
+
+    // Slideshow (play) süresi
+    const PLAY_MS = 1400;
+
+    const mainImg = document.getElementById('mainImg');
+    const filenameEl = document.getElementById('filename');
+    const countEl = document.getElementById('count');
+    const thumbbar = document.getElementById('thumbbar');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const dlBtn = document.getElementById('dlBtn');
+    const playBtn = document.getElementById('playBtn');
+    const gridBtn = document.getElementById('gridBtn');
+
+    const gridModal = document.getElementById('gridModal');
+    const gridEl = document.getElementById('grid');
+    const gridClose = document.getElementById('gridClose');
+
+    let index = 0;
+    let playing = false;
+    let timer = null;
+    const thumbButtons = [];
+
+    function setUI(){
+      const total = IMAGES.length;
+      countEl.textContent = `${index+1}/${total}`;
+      const src = IMAGES[index].src;
+
+      mainImg.src = src;
+      dlBtn.href = src;
+
+      filenameEl.textContent = src;
+      filenameEl.style.display = HIDE_FILENAME ? 'none' : 'block';
+
+      thumbButtons.forEach((b,i)=>b.classList.toggle('is-active', i===index));
+      const active = thumbButtons[index];
+      if(active) active.scrollIntoView({behavior:'smooth', inline:'center', block:'nearest'});
+    }
+
+    function go(i){
+      index = (i + IMAGES.length) % IMAGES.length;
+      setUI();
+    }
+    function next(){ go(index+1); }
+    function prev(){ go(index-1); }
+
+    function buildThumbs(){
+      thumbbar.innerHTML = '';
+      thumbButtons.length = 0;
+
+      IMAGES.forEach((img,i)=>{
+        const b = document.createElement('button');
+        b.className = 'thumb';
+        b.type = 'button';
+        b.innerHTML = `<img loading="lazy" alt="" src="${img.src}">`;
+        b.addEventListener('click', ()=>go(i));
+        thumbbar.appendChild(b);
+        thumbButtons.push(b);
+      });
+    }
+
+    function buildGrid(){
+      gridEl.innerHTML = '';
+      IMAGES.forEach((img,i)=>{
+        const d = document.createElement('div');
+        d.className = 'gridItem';
+        d.innerHTML = `<img loading="lazy" alt="" src="${img.src}">`;
+        d.addEventListener('click', ()=>{
+          go(i);
+          closeGrid();
+        });
+        gridEl.appendChild(d);
+      });
+    }
+
+    function openGrid(){
+      gridModal.classList.add('is-on');
+      gridModal.setAttribute('aria-hidden','false');
+    }
+    function closeGrid(){
+      gridModal.classList.remove('is-on');
+      gridModal.setAttribute('aria-hidden','true');
+    }
+
+    function stopPlay(){
+      playing = false;
+      if(timer) clearInterval(timer);
+      timer = null;
+      // ikon: play
+      playBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></svg>`;
+    }
+    function startPlay(){
+      playing = true;
+      // ikon: pause
+      playBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M7 5v14"/><path d="M17 5v14"/></svg>`;
+      if(timer) clearInterval(timer);
+      timer = setInterval(()=>next(), PLAY_MS);
+    }
+    function togglePlay(){ playing ? stopPlay() : startPlay(); }
+
+    prevBtn.addEventListener('click', prev);
+    nextBtn.addEventListener('click', next);
+    playBtn.addEventListener('click', togglePlay);
+    gridBtn.addEventListener('click', openGrid);
+    gridClose.addEventListener('click', closeGrid);
+    gridModal.addEventListener('click', (e)=>{ if(e.target===gridModal) closeGrid(); });
+
+    // Swipe
+    let sx=null;
+    const stage = document.getElementById('stage');
+    stage.addEventListener('touchstart', (e)=>{ if(e.touches?.length) sx=e.touches[0].clientX; }, {passive:true});
+    stage.addEventListener('touchend', (e)=>{
+      if(sx==null) return;
+      const ex = e.changedTouches?.length ? e.changedTouches[0].clientX : sx;
+      const dx = ex - sx; sx=null;
+      if(Math.abs(dx)>40) dx<0 ? next() : prev();
+    });
+
+    // Keyboard (desktop)
+    window.addEventListener('keydown', (e)=>{
+      if(e.key==='ArrowRight') next();
+      if(e.key==='ArrowLeft') prev();
+      if(e.key===' ') { e.preventDefault(); togglePlay(); }
+      if(e.key==='Escape') closeGrid();
+    });
+
+    // init
+    buildThumbs();
+    buildGrid();
+    setUI();
+  </script>
+</body>
+</html>
